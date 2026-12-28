@@ -6764,7 +6764,7 @@ function vtArgs(a){
     o.push(x); }
   return o;
 }
-function pathRemember(f){ try{ const D=window.scoutDesktop; const p=D&&D.pathFor(f); if(!p) return; const o=JSON.parse(localStorage.getItem('bbtag.paths')||'{}'); o[f.name+'|'+f.size]=p; const ks=Object.keys(o); if(ks.length>60) delete o[ks[0]]; localStorage.setItem('bbtag.paths',JSON.stringify(o)); }catch(e){} }
+function pathRemember(f){ try{ const D=window.scoutDesktop; const p=D&&D.pathFor(f); if(!p) return; const o=JSON.parse(localStorage.getItem('bbtag.paths')||'{}'); o[f.name+'|'+f.size]=p; const ks=Object.keys(o); if(ks.length>2000) delete o[ks[0]]; localStorage.setItem('bbtag.paths',JSON.stringify(o)); }catch(e){} }
 function pathKnown(f){ try{ return (JSON.parse(localStorage.getItem('bbtag.paths')||'{}'))[f.name+'|'+f.size]||''; }catch(e){ return ''; } }
 function ffNative(){
   const D=window.scoutDesktop, ls=[], dirs=new Map(); let job=null, ready=null;
