@@ -4186,7 +4186,8 @@ function normEvent(x){
     period:PERIODS.includes(x.period)?x.period:'1C',video:String(x.video||''),note:String(x.note||''),
     name:String(x.name||''),tags:Array.isArray(x.tags)?x.tags.map(String):[],cat:String(x.cat||''),star:!!x.star,phase:x.phase==='A'||x.phase==='D'?x.phase:'',
     desc:Array.isArray(x.desc)?x.desc.filter(o=>o&&o.i).map(o=>({d:String(o.d||''),i:String(o.i),g:String(o.g||''),l:String(o.l||'')})):[],
-    ...(x.gs!=null&&isFinite(+x.gs)&&x.t0!=null&&isFinite(+x.t0)?{gs:+x.gs,t0:+x.t0,fx:!!x.fx}:{})};
+    ...(x.gs!=null&&isFinite(+x.gs)&&x.t0!=null&&isFinite(+x.t0)?{gs:+x.gs,t0:+x.t0,fx:!!x.fx}:{}),
+    ...(x.sx!=null&&x.sy!=null&&isFinite(+x.sx)&&isFinite(+x.sy)?{sx:Math.min(1,Math.max(0,+x.sx)),sy:Math.min(1,Math.max(0,+x.sy))}:{})};
 }
 
 /* =====================================================================
@@ -8714,6 +8715,7 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
     }
     return out;
   }
+  window.__allProj=allProjects;
   const teamEq=(p,q)=>{ p=nz(p); q=nz(q); return p===q||(p.length>3&&q.length>3&&(p.includes(q)||q.includes(p))); };
   const match=(c,x)=>c.kind==='team'?teamEq(x.team,c.team):c.kind==='player'?((x.e.player===String(c.n)&&teamEq(x.team,c.team))||(!!nz(c.pname)&&nz(x.pname)===nz(c.pname))):(x.e.label===c.cat&&(!c.team||teamEq(x.team,c.team)));
   /* los cortes se guardan dentro de la colección: si borras el proyecto, siguen aquí hasta que tú los quites */
@@ -13394,7 +13396,7 @@ window.__bb={get events(){return events;},get markers(){return markers;},get lay
 /* app instalable: service worker + bloqueo de zoom/rebote en iPad */
 try{ const vv=document.createElement('div'); vv.textContent='Versión 29-10-zz23 · '+location.protocol.replace(':',''); vv.style.cssText='position:fixed;left:8px;bottom:4px;z-index:5;font:10px system-ui;opacity:.45;color:#fff;pointer-events:none'; document.body.appendChild(vv); }catch(e){}
 try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{ try{ reg.update(); }catch(_){} }).catch(()=>{}); if('serviceWorker' in navigator&&navigator.serviceWorker.controller){ let rl=false; navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(rl) return; rl=true; try{ toast('Hay una versión nueva de la app.',{label:'Recargar',fn:()=>location.reload()}); }catch(_){} }); } }catch(e){}
-})();
+
 
 /* al abrir una ventana de producción o volver al menú principal, el partido de fondo se pausa y no suena */
 (function(){
@@ -13405,6 +13407,98 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
   const chk=()=>{ const now=home()||dlg(); if(now&&!was) quiet(); was=now; };
   try{ new MutationObserver(chk).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']}); }catch(e){}
   setInterval(chk,500);
+})();
+
+/* ===== Mapa de tiros y mapa de calor ===== */
+(function(){
+  const SK='bbtag.shotpos';
+  const isShot=e=>/triple|tiro de [23]|tiro de campo/i.test(e.label||'')&&!/libre/i.test(e.label||'');
+  const made=e=>(+e.pts>0)||/[+]|anotad|canast/i.test(e.label||'');
+  const is3=e=>/triple|de 3/i.test(e.label||'');
+  const W=150,H=140;
+  const court=()=>'<rect x="1" y="1" width="148" height="138" fill="none" stroke="#8b8c93" stroke-width="1.2"/>'+
+    '<rect x="50.5" y="1" width="49" height="57" fill="rgba(255,255,255,.04)" stroke="#8b8c93" stroke-width="1"/>'+
+    '<path d="M57 58 A18 18 0 0 0 93 58" fill="none" stroke="#8b8c93" stroke-width="1" stroke-dasharray="3 2"/><path d="M57 58 A18 18 0 0 1 93 58" fill="none" stroke="#8b8c93" stroke-width="1"/>'+
+    '<path d="M8 1 V24 A67.5 67.5 0 0 0 142 24 V1" fill="none" stroke="#8b8c93" stroke-width="1.2"/>'+
+    '<path d="M62.5 16 A12.5 12.5 0 0 0 87.5 16" fill="none" stroke="#8b8c93" stroke-width="1"/>'+
+    '<line x1="69" y1="12" x2="81" y2="12" stroke="#cfd0d4" stroke-width="1.4"/><circle cx="75" cy="16" r="2.4" fill="none" stroke="#ff8a3d" stroke-width="1.3"/>';
+  /* --- pregunta rápida al etiquetar un tiro --- */
+  let pop=null, popT=0;
+  function closePop(){ if(pop){ pop.remove(); pop=null; } clearTimeout(popT); }
+  function ask(ev){
+    closePop(); pop=document.createElement('div');
+    const who=(ev.player?'#'+ev.player:'')+' · '+ev.label;
+    pop.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:8000;background:var(--panel,#1b1c1f);color:var(--text,#eee);border:1px solid var(--line,#333);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);width:250px;font:13px system-ui';
+    pop.innerHTML='<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">¿Dónde fue? '+esc(who)+'</b><button id="spX" class="btn" style="padding:2px 8px" title="Saltar">✕</button></div>'+
+      '<svg id="spC" viewBox="0 0 '+W+' '+H+'" style="width:100%;background:#16171a;border-radius:8px;cursor:crosshair;touch-action:manipulation">'+court()+'</svg>'+
+      '<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:#9a9ca3"><span>Toca la pista</span><a href="#" id="spN" style="color:#9a9ca3">No preguntar más</a></div>';
+    document.body.appendChild(pop);
+    pop.querySelector('#spX').onclick=closePop;
+    pop.querySelector('#spN').onclick=e=>{ e.preventDefault(); lsSet(SK,'0'); closePop(); try{ toast('Listo. Puedes volver a activarlo en 🎯 Tiros.'); }catch(_){} };
+    pop.querySelector('#spC').onclick=e=>{ const r=e.currentTarget.getBoundingClientRect(); ev.sx=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)); ev.sy=Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)); try{ commit(); }catch(_){} closePop(); try{ renderDetail(); }catch(_){} };
+    popT=setTimeout(closePop,9000);
+  }
+  let seen=new Set(), seenKey=null;
+  setInterval(()=>{ try{
+    if(typeof events==='undefined'||!Array.isArray(events)) return;
+    if(seenKey!==videoKey){ seenKey=videoKey; seen=new Set(events.map(x=>x.id)); closePop(); return; }
+    const fresh=events.filter(x=>!seen.has(x.id)); if(!fresh.length) return;
+    fresh.forEach(x=>seen.add(x.id));
+    if(fresh.length>2||lsGet(SK)==='0'||document.body.classList.contains('ipHome')||document.getElementById('expDlg')) return;
+    const ev=fresh.filter(x=>isShot(x)&&x.sx==null).pop(); if(ev) ask(ev);
+  }catch(e){} },350);
+
+  /* --- ventana del mapa --- */
+  const S={scope:'cur',team:'',pl:'',res:'all',typ:'all',mode:'dots'};
+  function rows(){
+    const out=[];
+    if(S.scope==='all'&&window.__allProj){ try{ window.__allProj().forEach(p=>p.evs.forEach(x=>{ if(isShot(x.e)) out.push({e:x.e,team:x.team,pname:x.pname,k:p.k,title:p.title,cur:p.k===videoKey}); })); }catch(e){} }
+    else (events||[]).forEach(e=>{ if(!isShot(e)) return; const pl=roster(e.team).find(p=>String(p.n)===String(e.player)); out.push({e,team:teamName(e.team),pname:pl?pl.name:'',k:videoKey,title:'',cur:true}); });
+    return out;
+  }
+  function open(){
+    const all=rows(), teams=[...new Set(all.map(r=>r.team))].sort();
+    if(S.team&&!teams.includes(S.team)) S.team='';
+    const ofTeam=all.filter(r=>!S.team||r.team===S.team);
+    const pls=new Map(); ofTeam.forEach(r=>{ if(r.e.player) pls.set(r.e.player,(r.pname?r.pname+' ':'')+'#'+r.e.player); });
+    if(S.pl&&!pls.has(S.pl)) S.pl='';
+    const f=ofTeam.filter(r=>(!S.pl||String(r.e.player)===S.pl)&&(S.res==='all'||(S.res==='in')===made(r.e))&&(S.typ==='all'||(S.typ==='3')===is3(r.e)));
+    const pos=f.filter(r=>r.e.sx!=null), sin=f.length-pos.length;
+    const tot=a=>a.length+' tiros · '+a.filter(r=>made(r.e)).length+' anotados'+(a.length?' ('+Math.round(100*a.filter(r=>made(r.e)).length/a.length)+'%)':'');
+    const f2=f.filter(r=>!is3(r.e)), f3=f.filter(r=>is3(r.e));
+    let svg='<svg id="smS" viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:400px;background:#16171a;border-radius:10px;display:block;margin:0 auto">'+
+      '<defs><filter id="smB" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter></defs>'+court();
+    if(S.mode==='heat') svg+='<g filter="url(#smB)">'+pos.map(r=>'<circle cx="'+(r.e.sx*W).toFixed(1)+'" cy="'+(r.e.sy*H).toFixed(1)+'" r="11" fill="#ff5a1f" opacity=".5"/>').join('')+'</g>';
+    else svg+=pos.map(r=>{ const x=(r.e.sx*W).toFixed(1), y=(r.e.sy*H).toFixed(1), m=made(r.e); return '<g data-id="'+esc(r.e.id)+'" data-k="'+esc(r.k)+'" style="cursor:pointer"><title>'+esc((r.pname||'#'+r.e.player)+' · '+r.e.label+(r.title?' · '+r.title:''))+'</title><circle cx="'+x+'" cy="'+y+'" r="4.6" fill="'+(m?'#2EA36B':'#E5484D')+'" fill-opacity="'+(m?'.9':'.8')+'" stroke="#fff" stroke-width=".7"/>'+(m?'':'<path d="M'+(+x-2)+' '+(+y-2)+'l4 4m0-4l-4 4" stroke="#fff" stroke-width="1"/>')+'</g>'; }).join('');
+    svg+='</svg>';
+    const opt=(v,l,c)=>'<option value="'+esc(v)+'"'+(c===v?' selected':'')+'>'+esc(l)+'</option>';
+    const d=expDlgShell(
+      '<div class="xc" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
+      '<select id="smSc">'+opt('cur','Este partido',S.scope)+opt('all','Todos los partidos guardados',S.scope)+'</select>'+
+      '<select id="smT">'+opt('','Todos los equipos',S.team)+teams.map(t=>opt(t,t,S.team)).join('')+'</select>'+
+      '<select id="smP">'+opt('','Todas las jugadoras',S.pl)+[...pls].sort((a,b)=>a[1].localeCompare(b[1],'es',{numeric:true})).map(([n,l])=>opt(n,l,S.pl)).join('')+'</select>'+
+      '<select id="smR">'+opt('all','Anotados y fallados',S.res)+opt('in','Solo anotados',S.res)+opt('out','Solo fallados',S.res)+'</select>'+
+      '<select id="smY">'+opt('all','Dobles y triples',S.typ)+opt('2','Solo dobles',S.typ)+opt('3','Solo triples',S.typ)+'</select>'+
+      '<select id="smM">'+opt('dots','Puntos',S.mode)+opt('heat','Mapa de calor',S.mode)+'</select></div>'+
+      '<div class="xc">'+svg+'<div class="xh" style="text-align:center;margin-top:8px"><span style="color:#2EA36B">●</span> anotado &nbsp; <span style="color:#E5484D">●</span> fallado'+(S.scope==='cur'?' &nbsp;·&nbsp; toca un punto para ir a esa jugada':'')+'</div></div>'+
+      '<div class="xc"><div><b>Total:</b> '+tot(f)+'</div><div style="margin-top:4px">Dobles: '+tot(f2)+'</div><div style="margin-top:4px">Triples: '+tot(f3)+'</div>'+
+      (sin?'<div class="xh" style="margin-top:6px">'+sin+(sin===1?' tiro no tiene':' tiros no tienen')+' posición (se marca tocando la pista justo después de etiquetar el tiro).</div>':'')+
+      (lsGet(SK)==='0'?'<div style="margin-top:8px"><button class="btn" id="smOn">Volver a preguntar la posición al etiquetar</button></div>':'')+'</div>',
+      '🎯 Mapa de tiros','<button class="btn primary" id="smC">Cerrar</button>');
+    const re=()=>open();
+    [['smSc','scope'],['smT','team'],['smP','pl'],['smR','res'],['smY','typ'],['smM','mode']].forEach(([id,k])=>{ d.querySelector('#'+id).onchange=e=>{ S[k]=e.target.value; if(k==='team') S.pl=''; re(); }; });
+    d.querySelector('#smC').onclick=expClose;
+    const on=d.querySelector('#smOn'); if(on) on.onclick=()=>{ lsSet(SK,'1'); re(); };
+    d.querySelectorAll('#smS [data-id]').forEach(g=>g.onclick=()=>{
+      const id=g.dataset.id, k=g.dataset.k; expClose();
+      if(k===videoKey){ const ev=(events||[]).find(x=>x.id===id); if(!ev) return; document.body.classList.remove('ipHome','hmForce'); selectedId=id; try{ renderAll(); }catch(_){} try{ userSeek(ev.start); video.play().catch(()=>{}); }catch(_){} }
+      else { try{ vidOpenLib(k); }catch(_){} } });
+  }
+  function mount(){ const b=document.getElementById('bExpF'); if(!b||document.getElementById('bShotMap')) return !!document.getElementById('bShotMap');
+    const n=document.createElement('button'); n.className='btn'; n.id='bShotMap'; n.textContent='🎯 Tiros'; n.title='Mapa de tiros y mapa de calor'; n.onclick=open; b.after(n); return true; }
+  let tries=0; const iv=setInterval(()=>{ if(mount()||++tries>40) clearInterval(iv); },500);
+  window.__shotMap=open;
+})();
 })();
 </script>
 </body>
