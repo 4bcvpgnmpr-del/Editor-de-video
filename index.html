@@ -13569,15 +13569,31 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
 })();
 
 
-/* ===== Cambiar de equipo en pantalla completa (barra de abajo) ===== */
+/* ===== Pantalla completa: cambiar de equipo y barra del vídeo al pasar el ratón por arriba ===== */
 (function(){
-  const css=document.createElement('style'); css.textContent='#vfTeam{display:none}body.vfull #vfTeam{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;max-width:150px;padding:0 10px;border-radius:10px;border:2px solid var(--tc,#888);background:rgba(12,12,12,.6);color:#fff;font:700 12px system-ui;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}';
+  const css=document.createElement('style'); css.textContent=
+   '#vfTeam{display:none}body.vfull #vfTeam{display:inline-flex!important;align-items:center;justify-content:center;border:2px solid var(--tc,#888)!important;font-weight:800;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}'+
+   '#vfBar{display:none}body.vfull #vfBar{display:flex;position:fixed;top:0;left:190px;right:200px;height:58px;z-index:9400;align-items:center;gap:10px;padding:0 14px;border-radius:0 0 14px 14px;background:linear-gradient(rgba(0,0,0,.82),rgba(0,0,0,.6));color:#fff;font:600 13px system-ui;transform:translateY(-110%);opacity:0;transition:transform .18s,opacity .18s;pointer-events:none}'+
+   'body.vfull #vfBar.on{transform:none;opacity:1;pointer-events:auto}#vfBar button{min-width:40px;min-height:36px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;font:700 13px system-ui;cursor:pointer}#vfBar input[type=range]{flex:1;min-width:0;accent-color:#ff8a3d}#vfBar .t{min-width:96px;text-align:center;font-variant-numeric:tabular-nums}';
   document.head.appendChild(css);
   const paint=b=>{ try{ b.textContent='⇄ '+teamName(team); b.style.setProperty('--tc','var(--'+(team==='L'?'local':'rival')+')'); }catch(e){} };
-  function mount(){ if(document.getElementById('vfTeam')) return true; const sh=document.querySelector('#pTags .bb-sh'); if(!sh) return false;
-    const b=document.createElement('button'); b.id='vfTeam'; b.title='Cambiar de equipo'; b.onclick=e=>{ e.stopPropagation(); setTeam(team==='L'?'R':'L'); try{ renderCodes(); }catch(_){} paint(b); };
-    sh.appendChild(b); paint(b); return true; }
-  setInterval(()=>{ try{ if(!mount()) return; const b=document.getElementById('vfTeam'); if(b){ const t='⇄ '+teamName(team); if(b.textContent!==t) paint(b); } }catch(e){} },400);
+  function mountTeam(){ if(document.getElementById('vfTeam')) return true; const q=document.querySelector('#pTags #setQuick'); if(!q) return false;
+    const b=document.createElement('button'); b.id='vfTeam'; b.type='button'; b.title='Cambiar de equipo'; b.onclick=e=>{ e.stopPropagation(); setTeam(team==='L'?'R':'L'); try{ renderCodes(); }catch(_){} paint(b); };
+    q.insertBefore(b,q.firstChild); paint(b); return true; }
+  /* barra del vídeo */
+  const bar=document.createElement('div'); bar.id='vfBar';
+  bar.innerHTML='<button id="vfB5" title="Atrás 5 s">−5 s</button><button id="vfPl" title="Reproducir / pausar">▶</button><button id="vfF5" title="Adelante 5 s">+5 s</button><input id="vfSk" type="range" min="0" max="1" step="0.1" value="0"><span class="t" id="vfT">0:00 / 0:00</span>';
+  document.body.appendChild(bar);
+  const sk=bar.querySelector('#vfSk'), tt=bar.querySelector('#vfT'), pl=bar.querySelector('#vfPl'); let drag=false, hideT=0;
+  const upd=()=>{ try{ const d=video.duration||0; sk.max=d||1; if(!drag) sk.value=video.currentTime||0; tt.textContent=fmt(video.currentTime||0)+' / '+fmt(d); pl.textContent=video.paused?'▶':'❚❚'; }catch(e){} };
+  ['timeupdate','play','pause','loadedmetadata','seeked'].forEach(ev=>video.addEventListener(ev,upd));
+  const go=t=>{ try{ userSeek(Math.max(0,Math.min(video.duration||0,t))); }catch(e){ video.currentTime=t; } upd(); };
+  bar.querySelector('#vfB5').onclick=()=>go((video.currentTime||0)-5); bar.querySelector('#vfF5').onclick=()=>go((video.currentTime||0)+5);
+  pl.onclick=()=>{ if(video.paused) video.play().catch(()=>{}); else video.pause(); };
+  sk.oninput=()=>{ drag=true; go(+sk.value); }; sk.onchange=()=>{ drag=false; };
+  const show=()=>{ bar.classList.add('on'); clearTimeout(hideT); upd(); }, hide=()=>{ if(drag||bar.matches(':hover')) return; bar.classList.remove('on'); };
+  document.addEventListener('mousemove',e=>{ if(!document.body.classList.contains('vfull')) return; if(e.clientY<=90) show(); else { clearTimeout(hideT); hideT=setTimeout(hide,1200); } },{passive:true});
+  setInterval(()=>{ try{ if(!mountTeam()) return; const b=document.getElementById('vfTeam'); if(b){ const t='⇄ '+teamName(team); if(b.textContent!==t) paint(b); } }catch(e){} },400);
 })();
 
 })();
