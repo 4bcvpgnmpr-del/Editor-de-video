@@ -13415,7 +13415,7 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
   /* qué botones son tiros: por defecto se reconocen por el nombre; el entrenador puede elegirlos a mano */
   const CK='bbtag.shotcfg';
   const cfgS=()=>{ try{ return JSON.parse(lsGet(CK)||'{}')||{}; }catch(e){ return {}; } };
-  const kind=e=>{ const c=cfgS()[e.label||'']; if(c==='2'||c==='3'||c==='0') return c; const l=e.label||''; if(/libre/i.test(l)) return '0'; if(/triple|de 3\b/i.test(l)) return '3'; if(/tiro de 2|tiro de campo|de 2\b/i.test(l)) return '2'; return '0'; };
+  const kind=e=>{ const c=cfgS()[e.label||'']; if(c==='2'||c==='3'||c==='0') return c; const l=e.label||''; if(/libre/i.test(l)) return '0'; if(/triple|tiro\s*(de\s*)?3|3\s*pts?\b|de 3\b/i.test(l)) return '3'; if(/tiro\s*(de\s*)?2|2\s*pts?\b|tiro de campo|de 2\b|bandeja|mate\b|gancho|palmeo|floater/i.test(l)) return '2'; return '0'; };
   const isShot=e=>kind(e)!=='0';
   const is3=e=>kind(e)==='3';
   const made=e=>{ const l=e.label||'', d=JSON.stringify(e.desc||[]); if(/fallad|fallo|errad|falla|[−-]\s*$/i.test(l)||/fallad|fallo|errad/i.test(d)) return false; return (+e.pts>0)||/[+]|anotad|canast/i.test(l)||/anotad|canast/i.test(d); };
@@ -13433,7 +13433,7 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
   function ask(ev){
     closePop(); pop=document.createElement('div');
     const who=(ev.player?'#'+ev.player:'')+' · '+ev.label;
-    pop.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:8000;background:var(--panel,#1b1c1f);color:var(--text,#eee);border:1px solid var(--line,#333);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);width:250px;font:13px system-ui';
+    const fs=document.body.classList.contains('vfull')||!!document.fullscreenElement; pop.style.cssText=(fs?'position:fixed;left:12px;top:96px;':'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);')+'z-index:9500;background:var(--panel,#1b1c1f);color:var(--text,#eee);border:1px solid var(--line,#333);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);width:'+(fs?'200':'250')+'px;font:13px system-ui';
     pop.innerHTML='<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">¿Dónde fue? '+esc(who)+'</b><button id="spX" class="btn" style="padding:2px 8px" title="Saltar">✕</button></div>'+
       '<svg id="spC" viewBox="0 0 '+W+' '+H+'" style="width:100%;background:#16171a;border-radius:8px;cursor:crosshair;touch-action:manipulation">'+court()+'</svg>'+
       '<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:#9a9ca3"><span>Toca la pista</span><a href="#" id="spN" style="color:#9a9ca3">No preguntar más</a></div>';
@@ -13566,6 +13566,18 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
     C.tok().then(t=>fetch(WK+'/ok',{headers:{Authorization:'Bearer '+t}})).then(r=>r.json()).then(j=>{ if(j&&j.ok&&!document.getElementById('bAsk')){ const n=document.createElement('button'); n.className='btn'; n.id='bAsk'; n.textContent='💬 Preguntar'; n.title='Preguntar a la IA sobre tus etiquetas'; n.onclick=open; b.after(n); } else okS=(j&&j.ok===false)?2:0; }).catch(()=>{ okS=0; });
   }catch(e){} },4000);
   window.__askIA=open;
+})();
+
+
+/* ===== Cambiar de equipo en pantalla completa (barra de abajo) ===== */
+(function(){
+  const css=document.createElement('style'); css.textContent='#vfTeam{display:none}body.vfull #vfTeam{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;max-width:150px;padding:0 10px;border-radius:10px;border:2px solid var(--tc,#888);background:rgba(12,12,12,.6);color:#fff;font:700 12px system-ui;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}';
+  document.head.appendChild(css);
+  const paint=b=>{ try{ b.textContent='⇄ '+teamName(team); b.style.setProperty('--tc','var(--'+(team==='L'?'local':'rival')+')'); }catch(e){} };
+  function mount(){ if(document.getElementById('vfTeam')) return true; const sh=document.querySelector('#pTags .bb-sh'); if(!sh) return false;
+    const b=document.createElement('button'); b.id='vfTeam'; b.title='Cambiar de equipo'; b.onclick=e=>{ e.stopPropagation(); setTeam(team==='L'?'R':'L'); try{ renderCodes(); }catch(_){} paint(b); };
+    sh.appendChild(b); paint(b); return true; }
+  setInterval(()=>{ try{ if(!mount()) return; const b=document.getElementById('vfTeam'); if(b){ const t='⇄ '+teamName(team); if(b.textContent!==t) paint(b); } }catch(e){} },400);
 })();
 
 })();
