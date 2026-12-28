@@ -3879,9 +3879,11 @@ const EXTRA=[
   B('trp','Trap','Defensa','',5,5,0,'#9AA7FF','Sistemas'),
   B('can','Canasta','Resultado','',5,3,0,OK,'Sistemas'),
   B('fallo','Fallo','Resultado','',5,3,0,KO,'Sistemas'),
-  B('reb','Rebote','Resultado','',4,3,0,'#38C6D9','Sistemas')
+  B('reb','Rebote','Resultado','',4,3,0,'#38C6D9','Sistemas'),
+  B('fat','Fondo ataque','Ataque','',3,12,0,'#4DA3FF','Sistemas'),
+  B('bat','Banda ataque','Ataque','',3,12,0,'#4DA3FF','Sistemas')
 ];
-const CFG_V=5;
+const CFG_V=6;
 const PERIODS=['1C','2C','3C','4C','PR'];
 const RESERVED=['0',' ',',','.','[',']'];
 const SPEEDS=[0.25,0.5,0.75,1,1.5,2];
@@ -3917,6 +3919,7 @@ function migrateCfg(o){
     EXTRA.forEach(x=>{if(!o.buttons.some(b=>b.id===x.id)) o.buttons.push(JSON.parse(JSON.stringify(x)));});
     if(!o.pages.includes('Sistemas')) o.pages.push('Sistemas');
   }
+  if((o.v||1)>=2&&(o.v||1)<6){ EXTRA.filter(x=>x.id==='fat'||x.id==='bat').forEach(x=>{ if(!o.buttons.some(b=>b.id===x.id)) o.buttons.push(JSON.parse(JSON.stringify(x))); }); }
   o.v=CFG_V;
   o.buttons.forEach(b=>{if(!o.pages.includes(b.page)) o.pages.push(b.page);});
   { const ro={L:[],R:[]}; ['L','R'].forEach(k=>{ro[k]=(o.rosters&&Array.isArray(o.rosters[k])?o.rosters[k]:[]).filter(p=>p&&p.n!=null&&p.n!=='').map(rp);}); o.rosters=ro; }
@@ -7109,7 +7112,6 @@ const SF_CATS=['Ataque','Defensa','Pick and roll','Transición','Tiro','Rebote',
 function sfPrefill(o){
   const r={equipo:'',jugadora:'',categoria:'',nota:''};
   try{ const e=(o.evs||[])[0]; if(e){ if(e.team!=null&&e.team!=='') r.equipo=teamName(e.team)||''; if(e.player!=null&&e.player!=='') r.jugadora=playerName(e.team,e.player)||('#'+e.player); try{ r.categoria=(info(e).label||''); }catch(_){} try{ const ds=e.desc||[]; const rs=ds.find(o=>o.g==='Resultado'); r.resultado=rs?rs.l:''; const tj=ds.find(o=>o.g==='Tipo de jugada'); if(tj&&tj.l) r.categoria=tj.l; r.tags=descText(e); }catch(_){} try{ r.origen=String(e.video||videoName||'').replace(/\.[^.]+$/,''); r.min=fmt(e.t); }catch(_){} } }catch(_){}
-  try{ const l=JSON.parse(lsGet('bbtag.sf.last')||'{}'); if(!r.equipo) r.equipo=l.equipo||''; }catch(_){}
   return r;
 }
 function sfFormEntrenador(d,o,i){
@@ -7138,7 +7140,7 @@ async function sfSubir(o,m){
   const t=await C.tok(), id='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const fn=o.fn||('clip.'+expExt(o.mime)), limpio=fn.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9._-]+/g,'_'), ruta='video/'+id+'-'+limpio, mime=(o.mime||'video/mp4').split(';')[0];
   const r=await fetch(C.url()+'/storage/v1/object/entrenador/'+ruta,{method:'POST',headers:{apikey:C.key(),Authorization:'Bearer '+t,'Content-Type':mime,'x-upsert':'false'},body:o.blob});
-  if(!r.ok){ let x=''; try{ x=(await r.json()).message||''; }catch(_){} throw new Error('No se pudo subir: '+(x||('error '+r.status))+'. ¿Entraste con la cuenta del entrenador?'); }
+  if(!r.ok){ let x=''; try{ x=(await r.json()).message||''; }catch(_){} throw new Error(/bucket not found/i.test(x)?('Este proyecto de la nube ('+C.url().replace(/^https?:\/\//,'').split('.')[0]+') no tiene la carpeta de vídeos de ScoutFlow. En ☁ Nube, sal y entra con la dirección '+'https://tizmzblksovdqqnlxpli.supabase.co'+'.'):('No se pudo subir: '+(x||('error '+r.status))+'. ¿Entraste con la cuenta del entrenador?')); }
   const nombre=[m.jugadora,m.categoria].filter(Boolean).join(' · ')||fn;
   const up=(row)=>C.rest('archivos?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(row)});
   await up({id,nombre,tipo:'video',ruta,mime,tamano:o.blob.size});
@@ -7261,7 +7263,25 @@ $('#bJson').onclick=()=>{
   const absSeg=(q,rest)=>{ q=+q; return q<=4?(q-1)*600+(600-rest):2400+(q-5)*300+(300-rest); };
   const parseClock=t=>{ const m=String(t||'').trim().match(/^(\d+)(?::(\d{1,2}))?$/); return m?(+m[1]*60+(+m[2]||0)):null; };
   const fmt=t=>{ t=Math.max(0,Math.round(t)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); };
-  const ACC=[['Triple anotado','#2EA36B',['Triple anotado']],['Triple fallado','#E5484D',['Triple fallado']],['Canasta de 2','#2EA36B',['Canasta de 2']],['Tiro de 2 fallado','#E5484D',['Tiro de 2 fallado']],['Tiros libres','#9AA7FF',['Tiro libre anotado','Tiro libre fallado']],['Asistencia','#F5A623',['Asistencia']],['Rebotes','#9AA7FF',['Rebote','Rebote ofensivo','Rebote defensivo']],['Pérdida','#E5484D',['Pérdida']],['Robo','#2EA36B',['Robo']],['Tapón','#2EA36B',['Tapón']],['Falta','#F5A623',['Falta']]];
+  const ACC=[['Triple anotado','#2EA36B',['Triple anotado']],['Triple fallado','#E5484D',['Triple fallado']],['Canasta de 2','#2EA36B',['Canasta de 2']],['Tiro de 2 fallado','#E5484D',['Tiro de 2 fallado']],['Tiros libres','#9AA7FF',['Tiro libre anotado','Tiro libre fallado']],['Asistencia','#F5A623',['Asistencia']],['Rebotes','#9AA7FF',['Rebote','Rebote ofensivo','Rebote defensivo']],['Pérdida','#E5484D',['Pérdida']],['Robo','#2EA36B',['Robo']],['Tapón','#2EA36B',['Tapón']],['Falta','#F5A623',['Falta']],['Salida tras canasta','#4DA3FF',['Salida tras canasta']],['Saque de banda','#4DA3FF',['Saque de banda']]];
+
+  /* Saques deducidos de las reglas (no vienen en los datos): tras canasta o último tiro libre anotado el rival SALE desde su fondo (es la salida, no el fondo de ataque);
+     tras una falta sin tiros libres (o balón fuera) saca de BANDA el rival del que cometió la falta / perdió el balón. */
+  function febSaques(acc,equipos){
+    const L=acc.slice().sort((a,b)=>a.Cuarto-b.Cuarto||a.Seg-b.Seg||(+a.Num||0)-(+b.Num||0)), out=[];
+    const riv=e=>equipos.find(x=>x!==e)||'', fin=q=>absSeg(q,0), esTL=x=>/^Tiro libre/.test(x.Accion);
+    L.forEach((a,i)=>{
+      if(a.Seg>=fin(a.Cuarto)-1) return;
+      const sig=[]; for(let k=i+1;k<L.length&&L[k].Seg-a.Seg<=3&&L[k].Cuarto===a.Cuarto;k++) sig.push(L[k]);
+      const hayTL=sig.some(esTL), txt=String(a.Texto||''); let tipo='', eq='';
+      if(a.Accion==='Triple anotado'||a.Accion==='Canasta de 2'){ if(!hayTL){ tipo='Salida tras canasta'; eq=riv(a.Equipo); } }
+      else if(a.Accion==='Tiro libre anotado'){ if(!hayTL){ tipo='Salida tras canasta'; eq=riv(a.Equipo); } }
+      else if(a.Accion==='Falta'){ if(!hayTL&&!/t[eé]cnic|antideport|descalific/i.test(txt)){ tipo='Saque de banda'; eq=riv(a.Equipo); } }
+      else if(a.Accion==='Pérdida'){ if(/fuera/i.test(txt)){ tipo='Saque de banda'; eq=riv(a.Equipo); } }
+      if(tipo&&eq) out.push({PartidoID:a.PartidoID,Num:(a.Num||'')+'s',Cuarto:a.Cuarto,Reloj:a.Reloj,Seg:a.Seg+2,Equipo:eq,Jugadora:'',Accion:tipo,Puntos:0,Texto:'(deducido de las reglas)'});
+    });
+    return out;
+  }
 /*FEBPARSE-START*/
 /* Entiende frases como «triples fallados de Pozuelo en el último cuarto» sin IA: reglas sencillas.
    Devuelve filtros que la persona ve y puede corregir antes de crear los cortes. */
@@ -7292,6 +7312,9 @@ function febParse(texto,ctx){
   if(has(/ (robos?|recuperaciones|recuperaciones de balon|roba|roban) /)) add('Robo');
   if(has(/ (tapones?|tapon|bloqueos?) /)) add('Tapón');
   if(has(/ faltas? /)) add('Falta');
+  if(has(/ salidas? | salidas? tras canasta | saques? tras canasta /)) add('Salida tras canasta');
+  if(has(/ saques? de banda | banda /)) add('Saque de banda');
+  if(has(/ (saques?|sacar|sacan|sacando) /)&&!A.has('Salida tras canasta')&&!A.has('Saque de banda')) add('Saque de banda');
   if(!A.size){
     if(has(/ (tiros?|lanzamientos?|tiros de campo|intentos) /)){ if(fall) add('Triple fallado','Tiro de 2 fallado'); else if(ano) add('Triple anotado','Canasta de 2'); else add('Triple anotado','Triple fallado','Canasta de 2','Tiro de 2 fallado'); }
     else if(has(/ (canastas?|puntos|anotaciones?) /)) add('Triple anotado','Canasta de 2');
@@ -7350,6 +7373,7 @@ function febParse(texto,ctx){
       if(!acciones.length){ msg('Este partido aún no tiene acciones descargadas. Espera a la próxima actualización de la liga.'); return; }
       acciones.forEach(a=>{ a.Seg=+a.Seg; a.Cuarto=+a.Cuarto; a.Puntos=+a.Puntos||0; });
       equipos=[...new Set(acciones.map(a=>a.Equipo).filter(Boolean))];
+      { const ds=febSaques(acciones,equipos); acciones=acciones.concat(ds); }
       const nl=norm((cfg.teamNames&&cfg.teamNames.L)||'');
       $o('#fbEq').innerHTML='<option value="">Los dos equipos</option>'+equipos.map(e=>'<option value="'+e.replace(/"/g,'&quot;')+'">'+e+'</option>').join('');
       $o('#fbAc').innerHTML=ACC.map((a,i)=>'<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-a="'+i+'"'+(i===0?' checked':'')+'> '+a[0]+'</label>').join('');
@@ -8207,8 +8231,8 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
     const B=document.getElementById('clB'); M('');
     if(!on()){
       B.innerHTML='<p style="margin:0;color:var(--muted);font-size:13.5px">Entra con tu cuenta para tener tus marcas, clips, dibujos y botonera en todos tus dispositivos. El vídeo no se sube: lo abres en cada dispositivo.</p>'+
-        '<label style="font-size:12.5px;color:var(--muted)">Dirección del proyecto Supabase<input id="clU" style="'+css+'" placeholder="https://xxxx.supabase.co" value="'+esc(CL.url)+'" autocapitalize="off" autocorrect="off"></label>'+
-        '<label style="font-size:12.5px;color:var(--muted)">Clave pública (anon)<input id="clK" style="'+css+'" placeholder="eyJ…" value="'+esc(CL.key)+'" autocapitalize="off" autocorrect="off"></label>'+
+        '<label style="font-size:12.5px;color:var(--muted)">Dirección del proyecto Supabase<input id="clU" style="'+css+'" placeholder="https://xxxx.supabase.co" value="'+esc(CL.url||'https://tizmzblksovdqqnlxpli.supabase.co')+'" autocapitalize="off" autocorrect="off"></label>'+
+        '<label style="font-size:12.5px;color:var(--muted)">Clave pública (anon)<input id="clK" style="'+css+'" placeholder="eyJ…" value="'+esc(CL.key||'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRpem16Ymxrc292ZHFxbmx4cGxpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA5NDQxMjMsImV4cCI6MjEwNjUyMDEyM30.eXScUQYTkSxtnNb4TO-FJUsdKpnkTk5z-1QLPjxHAGo')+'" autocapitalize="off" autocorrect="off"></label>'+
         '<label style="font-size:12.5px;color:var(--muted)">Correo<input id="clE" type="email" style="'+css+'" autocomplete="email" autocapitalize="off"></label>'+
         '<label style="font-size:12.5px;color:var(--muted)">Contraseña<input id="clP" type="password" style="'+css+'" autocomplete="current-password"></label>'+
         '<div style="display:flex;gap:8px"><button class="btn primary" id="clIn">Entrar</button><button class="btn" id="clUp">Crear cuenta</button></div>';
