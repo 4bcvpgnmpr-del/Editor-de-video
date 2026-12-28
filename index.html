@@ -13390,6 +13390,17 @@ window.__bb={get events(){return events;},get markers(){return markers;},get lay
 try{ const vv=document.createElement('div'); vv.textContent='Versión 29-10-zz23 · '+location.protocol.replace(':',''); vv.style.cssText='position:fixed;left:8px;bottom:4px;z-index:5;font:10px system-ui;opacity:.45;color:#fff;pointer-events:none'; document.body.appendChild(vv); }catch(e){}
 try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{ try{ reg.update(); }catch(_){} }).catch(()=>{}); if('serviceWorker' in navigator&&navigator.serviceWorker.controller){ let rl=false; navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(rl) return; rl=true; try{ toast('Hay una versión nueva de la app.',{label:'Recargar',fn:()=>location.reload()}); }catch(_){} }); } }catch(e){}
 })();
+
+/* al abrir una ventana de producción o volver al menú principal, el partido de fondo se pausa y no suena */
+(function(){
+  let was=false;
+  const home=()=>document.body.classList.contains('ipHome')||document.body.classList.contains('hmForce');
+  const dlg=()=>{ const d=document.getElementById('expDlg'); return !!d&&d.style.position!=='fixed'?false:!!d&&!/pointer-events:none/.test(d.style.cssText); };
+  const quiet=()=>{ try{ if(typeof EXP!=='undefined'&&EXP&&EXP.busy) return; if(typeof video!=='undefined'&&video&&!video.paused) video.pause(); }catch(e){} };
+  const chk=()=>{ const now=home()||dlg(); if(now&&!was) quiet(); was=now; };
+  try{ new MutationObserver(chk).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']}); }catch(e){}
+  setInterval(chk,500);
+})();
 </script>
 </body>
 </html>
