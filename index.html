@@ -9951,6 +9951,7 @@ document.getElementById('ipLibMore').onclick=()=>document.body.classList.toggle(
       const r=a[+b.dataset.i]; let found=null;
       if(r&&r.src&&window.__openSrc){ window.__openSrc(r.src); return; }
       try{ found=(await vidList()).find(v=>v.key===r.key); }catch(e){}
+      if(!found){ try{ if(await vidFile(r.key,true)) found={key:r.key}; }catch(e){} } /* vídeo recordado en su sitio del disco */
       if(found){ vidOpenLib(found.key); } else { toast('Elige otra vez el vídeo «'+r.name+'» para recuperar sus marcas.'); document.getElementById('fileVideo').click(); }
     });
   }
