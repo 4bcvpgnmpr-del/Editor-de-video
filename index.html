@@ -8711,7 +8711,8 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
     }
     return out;
   }
-  const match=(c,x)=>c.kind==='team'?nz(x.team)===nz(c.team):c.kind==='player'?(nz(x.team)===nz(c.team)&&x.e.player===String(c.n)):(x.e.label===c.cat&&(!c.team||nz(x.team)===nz(c.team)));
+  const teamEq=(p,q)=>{ p=nz(p); q=nz(q); return p===q||(p.length>3&&q.length>3&&(p.includes(q)||q.includes(p))); };
+  const match=(c,x)=>c.kind==='team'?teamEq(x.team,c.team):c.kind==='player'?((x.e.player===String(c.n)&&teamEq(x.team,c.team))||(!!nz(c.pname)&&nz(x.pname)===nz(c.pname))):(x.e.label===c.cat&&(!c.team||teamEq(x.team,c.team)));
   function run(c){ const ps=allProjects(), rows=[]; ps.forEach(p=>{ const r=p.evs.filter(x=>match(c,x)).sort((a,b)=>a.e.t-b.e.t); if(r.length) rows.push({k:p.k,title:p.title,date:p.date,evs:r}); });
     rows.sort((a,b)=>String(b.date).localeCompare(String(a.date))); return {rows,n:rows.reduce((a,r)=>a+r.evs.length,0)}; }
   function options(){
