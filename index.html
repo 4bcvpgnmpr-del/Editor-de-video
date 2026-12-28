@@ -7116,6 +7116,7 @@ function sfPrefill(o){
 }
 function sfFormEntrenador(d,o,i){
   const box=d.querySelector('[data-entf="'+i+'"]'); if(!box) return;
+  if(o.sfSaved){ box.innerHTML='<div style="margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:10px;color:#4ade80;font-size:13px">✔ Este vídeo ya está guardado en Entrenador → Vídeos. No hace falta enviarlo otra vez.</div>'; return; }
   if(box.innerHTML){ box.innerHTML=''; return; }
   const p=sfPrefill(o), eq=[...new Set(teamsGet().map(t=>t.name).filter(Boolean))];
   const inp='width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);margin-top:3px';
@@ -7130,7 +7131,7 @@ function sfFormEntrenador(d,o,i){
   go.onclick=async()=>{
     const m={resultado:p.resultado||'',tags:p.tags||'',origen:p.origen||'',min:p.min||''}; box.querySelectorAll('[data-f]').forEach(x=>{ m[x.dataset.f]=x.value.trim(); });
     go.disabled=true; msg.style.color='var(--muted)'; msg.textContent='Subiendo…';
-    try{ await sfSubir(o,m); try{ lsSet('bbtag.sf.last',JSON.stringify({equipo:m.equipo})); }catch(_){} msg.style.color='#4ade80'; msg.textContent='✔ Guardado en Entrenador → Vídeos'; go.textContent='Guardado'; }
+    try{ await sfSubir(o,m); o.sfSaved=true; try{ lsSet('bbtag.sf.last',JSON.stringify({equipo:m.equipo})); }catch(_){} msg.style.color='#4ade80'; msg.textContent='✔ Guardado en Entrenador → Vídeos'; go.textContent='Guardado'; }
     catch(e){ go.disabled=false; msg.style.color='#ff7a85'; msg.textContent=(e&&e.message)||String(e); }
   };
 }
@@ -7140,7 +7141,7 @@ async function sfSubir(o,m){
   const t=await C.tok(), id='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const fn=o.fn||('clip.'+expExt(o.mime)), limpio=fn.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9._-]+/g,'_'), ruta='video/'+id+'-'+limpio, mime=(o.mime||'video/mp4').split(';')[0];
   const r=await fetch(C.url()+'/storage/v1/object/entrenador/'+ruta,{method:'POST',headers:{apikey:C.key(),Authorization:'Bearer '+t,'Content-Type':mime,'x-upsert':'false'},body:o.blob});
-  if(!r.ok){ let x=''; try{ x=(await r.json()).message||''; }catch(_){} throw new Error(/bucket not found/i.test(x)?('Este proyecto de la nube ('+C.url().replace(/^https?:\/\//,'').split('.')[0]+') no tiene la carpeta de vídeos de ScoutFlow. En ☁ Nube, sal y entra con la dirección '+'https://tizmzblksovdqqnlxpli.supabase.co'+'.'):('No se pudo subir: '+(x||('error '+r.status))+'. ¿Entraste con la cuenta del entrenador?')); }
+  if(!r.ok){ let x=''; try{ x=(await r.json()).message||''; }catch(_){} throw new Error(/bucket not found/i.test(x)?'La sesión de la nube ya no vale. Mira primero en Entrenador → Vídeos por si ya se guardó. Si no está, en ☁ Nube sal y vuelve a entrar.':('No se pudo subir: '+(x||('error '+r.status))+'. ¿Entraste con la cuenta del entrenador?')); }
   const nombre=[m.jugadora,m.categoria].filter(Boolean).join(' · ')||fn;
   const up=(row)=>C.rest('archivos?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(row)});
   await up({id,nombre,tipo:'video',ruta,mime,tamano:o.blob.size});
