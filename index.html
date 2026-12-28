@@ -8707,7 +8707,7 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
       const sk0=k.slice('bbtag.project.'.length), key=splitPk(sk0).k, m=o.meta||{};
       const tn=t=>(m[t]&&m[t].name)||(t==='R'?'Rival':'Local');
       const evs=o.events.filter(x=>x&&isFinite(x.start)&&isFinite(x.end)).map(normEvent).map(e=>{ const pl=((m[e.team]&&m[e.team].players)||[]).find(x=>String(x.n)===e.player); return {e,team:tn(e.team),pname:pl?pl.name:''}; });
-      if(evs.length) out.push({k:key,title:(T[key]&&T[key].t)||key.split('|')[0],date:(T[key]&&T[key].d)||'',evs});
+      if(evs.length) out.push({m,k:key,title:(T[key]&&T[key].t)||key.split('|')[0],date:(T[key]&&T[key].d)||'',evs});
     }
     return out;
   }
@@ -8720,6 +8720,16 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
     teamsGet().forEach(t=>{ if(t.name){ teams.add(t.name); (t.players||[]).forEach(p=>players.set(t.name+'|'+p.n,{team:t.name,n:String(p.n),name:p.name})); } });
     ps.forEach(p=>p.evs.forEach(x=>{ teams.add(x.team); if(x.e.player) players.set(x.team+'|'+x.e.player,Object.assign({team:x.team,n:x.e.player,name:''},players.get(x.team+'|'+x.e.player)||{},x.pname?{name:x.pname}:{})); if(x.e.label) cats.add(x.e.label); }));
     return {teams:[...teams].sort(),players:[...players.values()].sort((a,b)=>(a.team+a.n).localeCompare(b.team+b.n,'es',{numeric:true})),cats:[...cats].sort()};
+  }
+  /* foto de la jugadora: del equipo guardado, del proyecto abierto o de los partidos */
+  function photoOf(c,ps){
+    const ok=p=>p&&phOk(p.photo)?p.photo:'', same=(p)=>String(p.n)===String(c.n)||(!!nz(c.pname)&&nz(p.name)===nz(c.pname));
+    const pools=[]; teamsGet().forEach(t=>{ if(teamEq(t.name,c.team)) pools.push(t.players||[]); });
+    ['L','R'].forEach(k=>{ if(cfg.teamNames&&teamEq(cfg.teamNames[k],c.team)) pools.push(roster(k)); });
+    (ps||[]).forEach(p=>['L','R'].forEach(k=>{ const t=p.m&&p.m[k]; if(t&&teamEq(t.name,c.team)) pools.push(t.players||[]); }));
+    for(const pl of pools){ const f=pl.find(p=>same(p)&&ok(p)); if(f) return f.photo; }
+    if(nz(c.pname)){ teamsGet().forEach(t=>pools.push(t.players||[])); for(const pl of pools){ const f=pl.find(p=>nz(p.name)===nz(c.pname)&&ok(p)); if(f) return f.photo; } }
+    return '';
   }
   const kindName={team:'Equipo',player:'Jugadora',cat:'Categoría'};
   function openNew(){
@@ -8767,10 +8777,10 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
   function render(){
     const home=document.getElementById('ipHome'); if(!home) return; const pj=document.getElementById('hmProjs'); if(!pj) return;
     let c=document.getElementById('hmColl'); if(!c){ c=document.createElement('div'); c.id='hmColl'; pj.after(c); }
-    const a=get();
+    const a=get(), PS=a.some(x=>x.kind==='player')?allProjects():[];
     c.innerHTML='<div class="hm-fh" style="margin-top:6px"><h3>Colecciones</h3></div><div class="hm-r" id="hmCl" style="margin-bottom:14px">'+
       '<button class="hm-c" id="hmClNew" style="width:100%"><div class="th" style="font-size:44px;background:#1d3a2c">＋</div><b>Nueva colección</b><small>Todos los cortes de un equipo, una jugadora o una jugada</small></button>'+
-      a.map(x=>{ const r=run(x); return '<button class="hm-c" data-cl="'+esc(x.id)+'" style="width:100%"><div class="th" style="font-size:40px">'+(x.kind==='player'?'👤':x.kind==='team'?'👥':'🏷️')+'</div><b>'+esc(x.name)+'</b><small>'+r.n+(r.n===1?' corte':' cortes')+' · '+r.rows.length+' partido'+(r.rows.length===1?'':'s')+'</small></button>'; }).join('')+'</div>';
+      a.map(x=>{ const r=run(x), ph=x.kind==='player'?photoOf(x,PS):''; return '<button class="hm-c" data-cl="'+esc(x.id)+'" style="width:100%"><div class="th" style="font-size:40px'+(ph?';background:#1d1d20 url('+ph+') center top/cover no-repeat':'')+'">'+(ph?'':x.kind==='player'?'👤':x.kind==='team'?'👥':'🏷️')+'</div><b>'+esc(x.name)+'</b><small>'+r.n+(r.n===1?' corte':' cortes')+' · '+r.rows.length+' partido'+(r.rows.length===1?'':'s')+'</small></button>'; }).join('')+'</div>';
     c.querySelector('#hmClNew').onclick=openNew;
     c.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>openColl(b.dataset.cl));
   }
