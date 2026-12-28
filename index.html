@@ -13395,7 +13395,7 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
 (function(){
   let was=false;
   const home=()=>document.body.classList.contains('ipHome')||document.body.classList.contains('hmForce');
-  const dlg=()=>{ const d=document.getElementById('expDlg'); return !!d&&d.style.position!=='fixed'?false:!!d&&!/pointer-events:none/.test(d.style.cssText); };
+  const dlg=()=>{ const d=document.getElementById('expDlg'); return !!d&&!/pointer-events:none/.test(d.style.cssText)&&!d.querySelector('#exGo,#exBar,#exMode,#exCan,[id^=xq]'); };
   const quiet=()=>{ try{ if(typeof EXP!=='undefined'&&EXP&&EXP.busy) return; if(typeof video!=='undefined'&&video&&!video.paused) video.pause(); }catch(e){} };
   const chk=()=>{ const now=home()||dlg(); if(now&&!was) quiet(); was=now; };
   try{ new MutationObserver(chk).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']}); }catch(e){}
