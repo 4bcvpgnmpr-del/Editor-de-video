@@ -13412,9 +13412,14 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
 /* ===== Mapa de tiros y mapa de calor ===== */
 (function(){
   const SK='bbtag.shotpos';
-  const isShot=e=>/triple|tiro de [23]|tiro de campo/i.test(e.label||'')&&!/libre/i.test(e.label||'');
-  const made=e=>(+e.pts>0)||/[+]|anotad|canast/i.test(e.label||'');
-  const is3=e=>/triple|de 3/i.test(e.label||'');
+  /* qué botones son tiros: por defecto se reconocen por el nombre; el entrenador puede elegirlos a mano */
+  const CK='bbtag.shotcfg';
+  const cfgS=()=>{ try{ return JSON.parse(lsGet(CK)||'{}')||{}; }catch(e){ return {}; } };
+  const kind=e=>{ const c=cfgS()[e.label||'']; if(c==='2'||c==='3'||c==='0') return c; const l=e.label||''; if(/libre/i.test(l)) return '0'; if(/triple|de 3\b/i.test(l)) return '3'; if(/tiro de 2|tiro de campo|de 2\b/i.test(l)) return '2'; return '0'; };
+  const isShot=e=>kind(e)!=='0';
+  const is3=e=>kind(e)==='3';
+  const made=e=>{ const l=e.label||'', d=JSON.stringify(e.desc||[]); if(/fallad|fallo|errad|falla|[−-]\s*$/i.test(l)||/fallad|fallo|errad/i.test(d)) return false; return (+e.pts>0)||/[+]|anotad|canast/i.test(l)||/anotad|canast/i.test(d); };
+  window.__shotApi={isShot,made,is3};
   const W=150,H=140;
   const court=()=>'<rect x="1" y="1" width="148" height="138" fill="none" stroke="#8b8c93" stroke-width="1.2"/>'+
     '<rect x="50.5" y="1" width="49" height="57" fill="rgba(255,255,255,.04)" stroke="#8b8c93" stroke-width="1"/>'+
@@ -13449,7 +13454,8 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
   }catch(e){} },350);
 
   /* --- ventana del mapa --- */
-  const S={scope:'cur',team:'',pl:'',res:'all',typ:'all',mode:'dots'};
+  const S={scope:'cur',team:'',pl:'',res:'all',typ:'all',mode:'dots',cfgOpen:false};
+  const btnLabels=()=>{ const a=new Set(); try{ (cfg.buttons||[]).forEach(b=>{ if(b&&b.label) a.add(b.label); }); (events||[]).forEach(e=>{ if(e.label) a.add(e.label); }); }catch(e){} return [...a].filter(l=>!/^clip manual$/i.test(l)).sort((x,y)=>x.localeCompare(y,'es')); };
   function rows(){
     const out=[];
     if(S.scope==='all'&&window.__allProj){ try{ window.__allProj().forEach(p=>p.evs.forEach(x=>{ if(isShot(x.e)) out.push({e:x.e,team:x.team,pname:x.pname,k:p.k,title:p.title,cur:p.k===videoKey}); })); }catch(e){} }
@@ -13483,11 +13489,14 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
       '<div class="xc">'+svg+'<div class="xh" style="text-align:center;margin-top:8px"><span style="color:#2EA36B">●</span> anotado &nbsp; <span style="color:#E5484D">●</span> fallado'+(S.scope==='cur'?' &nbsp;·&nbsp; toca un punto para ir a esa jugada':'')+'</div></div>'+
       '<div class="xc"><div><b>Total:</b> '+tot(f)+'</div><div style="margin-top:4px">Dobles: '+tot(f2)+'</div><div style="margin-top:4px">Triples: '+tot(f3)+'</div>'+
       (sin?'<div class="xh" style="margin-top:6px">'+sin+(sin===1?' tiro no tiene':' tiros no tienen')+' posición (se marca tocando la pista justo después de etiquetar el tiro).</div>':'')+
-      (lsGet(SK)==='0'?'<div style="margin-top:8px"><button class="btn" id="smOn">Volver a preguntar la posición al etiquetar</button></div>':'')+'</div>',
+      (lsGet(SK)==='0'?'<div style="margin-top:8px"><button class="btn" id="smOn">Volver a preguntar la posición al etiquetar</button></div>':'')+'</div>'+
+      '<div class="xc"><details'+(S.cfgOpen?' open':'')+'><summary style="cursor:pointer;font-weight:600">⚙ ¿Qué botones son tiros?</summary><div class="xh" style="margin:6px 0">Al pulsar un botón marcado como tiro sale la pista para tocar dónde fue. Si no te sale, marca aquí tus botones.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:240px;overflow:auto">'+
+      btnLabels().map(l=>{ const c=cfgS()[l], k=kind({label:l}); return '<label style="display:flex;gap:6px;align-items:center;font-size:12px"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(l)+'">'+esc(l)+'</span><select data-bl="'+esc(l)+'" style="font-size:12px"><option value=""'+(c==null?' selected':'')+'>'+(k==='0'?'No tiro':k==='3'?'Triple (auto)':'Doble (auto)')+'</option><option value="0"'+(c==='0'?' selected':'')+'>No es tiro</option><option value="2"'+(c==='2'?' selected':'')+'>Tiro de 2</option><option value="3"'+(c==='3'?' selected':'')+'>Triple</option></select></label>'; }).join('')+'</div></details></div>',
       '🎯 Mapa de tiros','<button class="btn primary" id="smC">Cerrar</button>');
     const re=()=>open();
     [['smSc','scope'],['smT','team'],['smP','pl'],['smR','res'],['smY','typ'],['smM','mode']].forEach(([id,k])=>{ d.querySelector('#'+id).onchange=e=>{ S[k]=e.target.value; if(k==='team') S.pl=''; re(); }; });
     d.querySelector('#smC').onclick=expClose;
+    d.querySelectorAll('[data-bl]').forEach(sel=>sel.onchange=()=>{ const o=cfgS(); if(sel.value==='') delete o[sel.dataset.bl]; else o[sel.dataset.bl]=sel.value; lsSet(CK,JSON.stringify(o)); S.cfgOpen=true; re(); });
     const on=d.querySelector('#smOn'); if(on) on.onclick=()=>{ lsSet(SK,'1'); re(); };
     d.querySelectorAll('#smS [data-id]').forEach(g=>g.onclick=()=>{
       const id=g.dataset.id, k=g.dataset.k; expClose();
@@ -13499,6 +13508,66 @@ try{ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)) naviga
   let tries=0; const iv=setInterval(()=>{ if(mount()||++tries>40) clearInterval(iv); },500);
   window.__shotMap=open;
 })();
+
+/* ===== Preguntar a la IA gratuita (solo cuentas permitidas en el Worker) ===== */
+(function(){
+  if(!FEAT.ia) return;
+  const WK='https://scoutflowia.4bcvpgnmpr.workers.dev';
+  const shot=e=>window.__shotApi?window.__shotApi.isShot(e):false, mad=e=>window.__shotApi?window.__shotApi.made(e):(+e.pts>0), tri=e=>window.__shotApi?window.__shotApi.is3(e):false;
+  let last={q:'',a:'',idx:[]}, busy=false;
+  function agg(rows){ /* rows: {e,team,pname} → resumen con cuentas hechas por el editor, no por la IA */
+    const T=new Map();
+    rows.forEach(r=>{ const tk=r.team, t=T.get(tk)||T.set(tk,{lab:{},pts:0,pl:new Map()}).get(tk); t.lab[r.e.label]=(t.lab[r.e.label]||0)+1; t.pts+=(+r.e.pts||0);
+      if(r.e.player){ const pk=r.e.player, p=t.pl.get(pk)||t.pl.set(pk,{name:r.pname||'',lab:{},pts:0,s2:[0,0],s3:[0,0]}).get(pk); if(r.pname) p.name=r.pname; p.lab[r.e.label]=(p.lab[r.e.label]||0)+1; p.pts+=(+r.e.pts||0);
+        if(shot(r.e)){ const a=tri(r.e)?p.s3:p.s2; a[1]++; if(mad(r.e)) a[0]++; } } });
+    const L=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' '+v).join(', ');
+    let out='';
+    T.forEach((t,tk)=>{ out+='EQUIPO '+tk+' — puntos etiquetados: '+t.pts+' — acciones: '+L(t.lab)+'\n';
+      [...t.pl].sort((a,b)=>String(a[0]).localeCompare(String(b[0]),'es',{numeric:true})).forEach(([n,p])=>{ out+='  #'+n+(p.name?' '+p.name:'')+': '+L(p.lab)+' | puntos '+p.pts+' | tiros de 2: '+p.s2[0]+'/'+p.s2[1]+' | triples: '+p.s3[0]+'/'+p.s3[1]+'\n'; }); });
+    return out;
+  }
+  function build(scope){
+    if(scope==='all'&&window.__allProj){ const rows=[]; let n=0; try{ window.__allProj().forEach(p=>{ n++; p.evs.forEach(x=>rows.push({e:x.e,team:x.team,pname:x.pname})); }); }catch(e){}
+      return {txt:'TODOS LOS PARTIDOS GUARDADOS ('+n+' partidos). No hay lista de jugadas, solo totales.\n'+agg(rows),idx:[]}; }
+    const ev=(events||[]).filter(e=>e&&isFinite(e.t)).slice().sort((a,b)=>a.t-b.t);
+    const rows=ev.map(e=>{ const pl=roster(e.team).find(p=>String(p.n)===String(e.player)); return {e,team:teamName(e.team),pname:pl?pl.name:''}; });
+    const idx=[]; let lines=''; rows.slice(0,400).forEach(r=>{ idx.push(r.e.id); lines+='['+idx.length+'] '+fmt(r.e.t)+' '+r.e.label+(r.e.player?' #'+r.e.player+(r.pname?' '+r.pname:''):'')+' ('+r.team+')'+(r.e.period?' '+r.e.period:'')+(r.e.note?' · '+String(r.e.note).slice(0,60):'')+'\n'; });
+    const ti=(typeof matchTitle==='function'&&matchMeta)?matchTitle(matchMeta):(videoName||'Partido');
+    return {txt:'PARTIDO: '+ti+'\nEQUIPOS: '+teamName('L')+' (local) y '+teamName('R')+' (rival)\nRESUMEN (cuentas hechas por el programa, son exactas):\n'+agg(rows)+'\nJUGADAS EN ORDEN DEL VÍDEO'+(rows.length>400?' (solo las primeras 400)':'')+':\n'+lines,idx};
+  }
+  const fmtA=(a,idx)=>esc(a).replace(/\n/g,'<br>').replace(/\[(\d{1,3})\]/g,(m,n)=>idx[+n-1]?'<a href="#" data-j="'+n+'" style="color:#ff8a3d;font-weight:700;text-decoration:none">▶'+n+'</a>':m);
+  async function ask(q,scope){
+    const C=window.__sfCloud; if(!C||!C.on()) throw new Error('Primero conecta la nube (☁ en el menú) con tu cuenta de ScoutFlow.');
+    const t=await C.tok(), d=build(scope); const ac=new AbortController(), to=setTimeout(()=>ac.abort(),60000);
+    try{ const r=await fetch(WK+'/pregunta',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify({pregunta:q,datos:d.txt})});
+      let j={}; try{ j=await r.json(); }catch(e){} if(!r.ok||j.error) throw new Error(j.error||('Error '+r.status)); return {a:String(j.texto||'').trim()||'(sin respuesta)',idx:d.idx}; }
+    catch(e){ if(e&&e.name==='AbortError') throw new Error('Tardó demasiado. Prueba otra vez.'); throw e; } finally{ clearTimeout(to); }
+  }
+  function open(){
+    const EX=['¿Quién anotó más triples?','¿Qué jugadora tiene peor porcentaje en tiros de 2?','¿Cuántas pérdidas tuvo cada equipo?','¿En qué momentos hubo más rebotes ofensivos?'];
+    const d=expDlgShell('<div class="xc"><div class="xl">Pregunta sobre tus etiquetas</div><textarea id="qaQ" rows="3" style="width:100%;box-sizing:border-box" placeholder="Por ejemplo: ¿Qué hizo Larsen en la segunda parte?">'+esc(last.q)+'</textarea>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+EX.map(x=>'<button class="btn" data-ex="'+esc(x)+'" style="font-size:12px">'+esc(x)+'</button>').join('')+'</div>'+
+      '<div style="margin-top:10px"><select id="qaS"><option value="cur">Este partido (con enlaces a las jugadas)</option><option value="all">Todos los partidos guardados (solo totales)</option></select></div>'+
+      '<div class="xh">Es una IA gratuita: lee solo tus etiquetas, no ve el vídeo, y puede equivocarse. Hay un límite de preguntas al día.</div></div>'+
+      '<div class="xc" id="qaA" style="line-height:1.5;'+(last.a?'':'display:none')+'">'+(last.a?fmtA(last.a,last.idx):'')+'</div>','💬 Preguntar','<button class="btn" id="qaC">Cerrar</button><button class="btn primary" id="qaGo">Preguntar</button>');
+    const A=d.querySelector('#qaA'), Q=d.querySelector('#qaQ');
+    d.querySelector('#qaC').onclick=expClose;
+    d.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{ Q.value=b.dataset.ex; Q.focus(); });
+    const jump=idx=>{ A.querySelectorAll('[data-j]').forEach(a=>a.onclick=e=>{ e.preventDefault(); const id=idx[+a.dataset.j-1], ev=(events||[]).find(x=>x.id===id); if(!ev) return; expClose(); document.body.classList.remove('ipHome','hmForce'); selectedId=id; try{ renderAll(); }catch(_){} try{ userSeek(ev.start); video.play().catch(()=>{}); }catch(_){} }); };
+    jump(last.idx);
+    const go=d.querySelector('#qaGo'); go.onclick=async()=>{ if(busy) return; const q=Q.value.trim(); if(!q) return; busy=true; go.disabled=true; go.textContent='Pensando…'; A.style.display='block'; A.innerHTML='<span style="color:#9a9ca3">Leyendo tus etiquetas…</span>';
+      try{ const r=await ask(q,d.querySelector('#qaS').value); last={q,a:r.a,idx:r.idx}; A.innerHTML=fmtA(r.a,r.idx); jump(r.idx); }
+      catch(e){ const m=String((e&&e.message)||e); A.innerHTML='<span style="color:var(--danger,#e55)">'+esc(m)+'</span>'; }
+      busy=false; go.disabled=false; go.textContent='Preguntar'; };
+  }
+  let okS=0, tries=0;
+  const iv=setInterval(()=>{ try{ if(document.getElementById('bAsk')){ clearInterval(iv); return; }
+    const C=window.__sfCloud, b=document.getElementById('bShotMap'); if(!b||!C||!C.on()||okS>0||++tries>600) return; okS=1;
+    C.tok().then(t=>fetch(WK+'/ok',{headers:{Authorization:'Bearer '+t}})).then(r=>r.json()).then(j=>{ if(j&&j.ok&&!document.getElementById('bAsk')){ const n=document.createElement('button'); n.className='btn'; n.id='bAsk'; n.textContent='💬 Preguntar'; n.title='Preguntar a la IA sobre tus etiquetas'; n.onclick=open; b.after(n); } else okS=(j&&j.ok===false)?2:0; }).catch(()=>{ okS=0; });
+  }catch(e){} },4000);
+  window.__askIA=open;
+})();
+
 })();
 </script>
 </body>
