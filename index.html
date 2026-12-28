@@ -8713,8 +8713,17 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
   }
   const teamEq=(p,q)=>{ p=nz(p); q=nz(q); return p===q||(p.length>3&&q.length>3&&(p.includes(q)||q.includes(p))); };
   const match=(c,x)=>c.kind==='team'?teamEq(x.team,c.team):c.kind==='player'?((x.e.player===String(c.n)&&teamEq(x.team,c.team))||(!!nz(c.pname)&&nz(x.pname)===nz(c.pname))):(x.e.label===c.cat&&(!c.team||teamEq(x.team,c.team)));
-  function run(c){ const ps=allProjects(), rows=[]; ps.forEach(p=>{ const r=p.evs.filter(x=>match(c,x)).sort((a,b)=>a.e.t-b.e.t); if(r.length) rows.push({k:p.k,title:p.title,date:p.date,evs:r}); });
+  /* los cortes se guardan dentro de la colección: si borras el proyecto, siguen aquí hasta que tú los quites */
+  const hk=(k,e)=>k+'|'+e.start+'|'+e.end;
+  function run(c,PS){ const ps=PS||allProjects(), rows=[], hide=c.hide||[], live=new Set(ps.map(p=>p.k));
+    ps.forEach(p=>{ const r=p.evs.filter(x=>match(c,x)&&!hide.includes(hk(p.k,x.e))).sort((a,b)=>a.e.t-b.e.t); if(r.length) rows.push({k:p.k,title:p.title,date:p.date,evs:r}); });
+    (c.snap||[]).forEach(g=>{ if(live.has(g.k)) return; const r=g.evs.filter(x=>!hide.includes(hk(g.k,x.e))); if(r.length) rows.push({k:g.k,title:g.title,date:g.date,evs:r,gone:1}); });
     rows.sort((a,b)=>String(b.date).localeCompare(String(a.date))); return {rows,n:rows.reduce((a,r)=>a+r.evs.length,0)}; }
+  function keep(ids){
+    try{ const ps=allProjects(); const a=get(); let ch=false;
+      a.forEach(c=>{ if(!ids||ids.includes(c.id)){ const r=run(c,ps), snap=r.rows.map(g=>({k:g.k,title:g.title,date:g.date,evs:g.evs.map(x=>({e:x.e,team:x.team,pname:x.pname}))}));
+        if(JSON.stringify(snap)!==JSON.stringify(c.snap||[])){ c.snap=snap; ch=true; } } });
+      if(ch) put(a); }catch(e){} }
   function options(){
     const ps=allProjects(), teams=new Set(), players=new Map(), cats=new Set();
     teamsGet().forEach(t=>{ if(t.name){ teams.add(t.name); (t.players||[]).forEach(p=>players.set(t.name+'|'+p.n,{team:t.name,n:String(p.n),name:p.name})); } });
@@ -8751,9 +8760,9 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
       const a=get(); a.push(c); put(a); expClose(); render(); openColl(c.id); };
   }
   function openColl(id){
-    const c=get().find(x=>x.id===id); if(!c) return; const r=run(c);
-    const body=(r.rows.length?r.rows.map(g=>'<div class="xc"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><b>'+esc(g.title)+'</b><div class="xh" style="margin:2px 0 0">'+(g.date?esc(matchDate(g.date))+' · ':'')+g.evs.length+(g.evs.length===1?' corte':' cortes')+'</div></div><button class="btn" data-op="'+esc(g.k)+'">Abrir partido</button></div>'+
-        '<div style="margin-top:8px;display:flex;flex-direction:column;gap:3px;font-size:13px">'+g.evs.map(x=>'<div data-at="'+esc(g.k)+'" data-t="'+x.e.start+'" style="display:flex;gap:8px;cursor:pointer;padding:2px 4px;border-radius:6px" title="Abrir el partido en este corte"><span style="color:#8b8c93;min-width:48px">▶ '+fmt(x.e.t)+'</span><span style="flex:1;min-width:0">'+esc(x.e.label||'Corte')+(x.e.player?' · #'+esc(x.e.player)+(x.pname?' '+esc(x.pname):''):'')+'</span><span style="color:#8b8c93">'+esc(x.team)+'</span></div>').join('')+'</div></div>').join(''):'<div class="xc"><div class="xh" style="margin:0">Todavía no hay cortes que cumplan esto. Cuando etiquetes alguno, aparecerá aquí solo.</div></div>');
+    keep([id]); const c=get().find(x=>x.id===id); if(!c) return; const r=run(c);
+    const body=(r.rows.length?r.rows.map(g=>'<div class="xc"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><b>'+esc(g.title)+'</b><div class="xh" style="margin:2px 0 0">'+(g.date?esc(matchDate(g.date))+' · ':'')+g.evs.length+(g.evs.length===1?' corte':' cortes')+'</div></div>'+(g.gone?'<span class="xh" style="margin:0">Proyecto borrado</span>':'<button class="btn" data-op="'+esc(g.k)+'">Abrir partido</button>')+'</div>'+
+        '<div style="margin-top:8px;display:flex;flex-direction:column;gap:3px;font-size:13px">'+g.evs.map(x=>'<div data-at="'+esc(g.k)+'" data-t="'+x.e.start+'" style="display:flex;gap:8px;cursor:pointer;padding:2px 4px;border-radius:6px" title="Abrir el partido en este corte"><span style="color:#8b8c93;min-width:48px">▶ '+fmt(x.e.t)+'</span><span style="flex:1;min-width:0">'+esc(x.e.label||'Corte')+(x.e.player?' · #'+esc(x.e.player)+(x.pname?' '+esc(x.pname):''):'')+'</span><span style="color:#8b8c93">'+esc(x.team)+'</span><span data-rm="'+esc(hk(g.k,x.e))+'" title="Quitar este corte de la colección" style="color:#c66;padding:0 4px">✕</span></div>').join('')+'</div></div>').join(''):'<div class="xc"><div class="xh" style="margin:0">Todavía no hay cortes que cumplan esto. Cuando etiquetes alguno, aparecerá aquí solo.</div></div>');
     const d=expDlgShell('<div class="xc"><div class="xbig" style="text-align:left">'+esc(c.name)+'</div><div class="xh">'+r.n+(r.n===1?' corte':' cortes')+' en '+r.rows.length+' partido'+(r.rows.length===1?'':'s')+'</div></div>'+body,'Colección',
       '<button class="btn" id="clDel">Borrar</button><button class="btn" id="clClose">Cerrar</button>'+(r.n?'<button class="btn" id="clAdd">Añadir a lista</button><button class="btn primary" id="clExp">🎞 Exportar vídeo</button>':''));
     const list=[]; r.rows.forEach(g=>g.evs.forEach(x=>list.push({k:g.k,title:g.title,e:x.e})));
@@ -8767,6 +8776,7 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
       const pl=playlists.find(q=>q.id===plCur); if(pl) pl.items=pl.items.filter(i=>!ids.includes(i));
       const np={id:uid(),name:String(c.name).slice(0,60),folder:'',items:ids}; playlists.push(np); plCur=np.id; commit(); DLGDOC=null; openExport(plExpand(np),np.name); };
     d.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{ expClose(); vidOpenLib(b.dataset.op); });
+    d.querySelectorAll('[data-rm]').forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const a=get(), q=a.find(x=>x.id===id); if(!q) return; q.hide=(q.hide||[]).concat(b.dataset.rm); put(a); keep([id]); expClose(); openColl(id); });
     d.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{ const k=b.dataset.at, t=+b.dataset.t||0; expClose();
       const seek=()=>{ try{ const x=document.getElementById('hmX'); if(x) x.click(); }catch(e){} document.body.classList.remove('ipHome','hmForce'); try{ window.__vtRender&&window.__vtRender(); }catch(e){} try{ video.currentTime=t; video.play().catch(()=>{}); }catch(e){} };
       if(k===videoKey&&video.readyState>=1){ seek(); return; }
@@ -8777,10 +8787,10 @@ function ipSegSync(){ const g=document.getElementById('ipSeg'); if(!g) return; g
   function render(){
     const home=document.getElementById('ipHome'); if(!home) return; const pj=document.getElementById('hmProjs'); if(!pj) return;
     let c=document.getElementById('hmColl'); if(!c){ c=document.createElement('div'); c.id='hmColl'; pj.after(c); }
-    const a=get(), PS=a.some(x=>x.kind==='player')?allProjects():[];
+    keep(); const a=get(), PS=allProjects();
     c.innerHTML='<div class="hm-fh" style="margin-top:6px"><h3>Colecciones</h3></div><div class="hm-r" id="hmCl" style="margin-bottom:14px">'+
       '<button class="hm-c" id="hmClNew" style="width:100%"><div class="th" style="font-size:44px;background:#1d3a2c">＋</div><b>Nueva colección</b><small>Todos los cortes de un equipo, una jugadora o una jugada</small></button>'+
-      a.map(x=>{ const r=run(x), ph=x.kind==='player'?photoOf(x,PS):''; return '<button class="hm-c" data-cl="'+esc(x.id)+'" style="width:100%"><div class="th" style="font-size:40px'+(ph?';background:#1d1d20 url('+ph+') center top/cover no-repeat':'')+'">'+(ph?'':x.kind==='player'?'👤':x.kind==='team'?'👥':'🏷️')+'</div><b>'+esc(x.name)+'</b><small>'+r.n+(r.n===1?' corte':' cortes')+' · '+r.rows.length+' partido'+(r.rows.length===1?'':'s')+'</small></button>'; }).join('')+'</div>';
+      a.map(x=>{ const r=run(x,PS), ph=x.kind==='player'?photoOf(x,PS):''; return '<button class="hm-c" data-cl="'+esc(x.id)+'" style="width:100%"><div class="th" style="font-size:40px'+(ph?';background:#1d1d20 url('+ph+') center top/cover no-repeat':'')+'">'+(ph?'':x.kind==='player'?'👤':x.kind==='team'?'👥':'🏷️')+'</div><b>'+esc(x.name)+'</b><small>'+r.n+(r.n===1?' corte':' cortes')+' · '+r.rows.length+' partido'+(r.rows.length===1?'':'s')+'</small></button>'; }).join('')+'</div>';
     c.querySelector('#hmClNew').onclick=openNew;
     c.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>openColl(b.dataset.cl));
   }
